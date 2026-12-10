@@ -1,3 +1,4 @@
+import json
 
 import frappe 
 from frappe import _
@@ -72,6 +73,73 @@ def add_standard_data() :
 
 
 
+# HRMS v16 renamed "Identification Document Type" to "Employee Document Type"
+# (patch hrms.patches.v16_0.rename_identification_document_type). Older HRMS v16 builds
+# still ship the old name, so the Employee link follows whichever DocType the site has.
+OLD_ID_DOCUMENT_DOCTYPE = "Identification Document Type"
+NEW_ID_DOCUMENT_DOCTYPE = "Employee Document Type"
+ID_DOCUMENT_TYPE_FIELD = "identification_document_type"
+
+
+def get_id_document_doctype():
+    """Return the HRMS DocType that holds identification document types on this site."""
+    if frappe.db.exists("DocType", NEW_ID_DOCUMENT_DOCTYPE):
+        return NEW_ID_DOCUMENT_DOCTYPE
+    return OLD_ID_DOCUMENT_DOCTYPE
+
+
+def get_id_document_link_filters(doctype):
+    """Only types that carry a number, as HRMS does on Travel Request (personal_id_type).
+
+    The old DocType has no `has_number` flag, so it gets no filter.
+    """
+    if doctype != NEW_ID_DOCUMENT_DOCTYPE:
+        return None
+    return json.dumps([[NEW_ID_DOCUMENT_DOCTYPE, "has_number", "=", 1]])
+
+
+def get_id_document_type_field():
+    doctype = get_id_document_doctype()
+    field = {
+        "fieldname": ID_DOCUMENT_TYPE_FIELD,
+        "label": _("Identification Document Type"),
+        "fieldtype": "Link",
+        "options": doctype,
+        "insert_after": "nationality",
+    }
+    link_filters = get_id_document_link_filters(doctype)
+    if link_filters:
+        field["link_filters"] = link_filters
+    return field
+
+
+def sync_id_document_type_field():
+    """Keep the existing Employee custom field pointing at a DocType this site has.
+
+    Idempotent; runs after every migrate. HRMS's rename patch already moves the link
+    (frappe.rename_doc updates Custom Field options); this only repairs a link whose
+    target DocType is gone, and adds the has_number filter when it is empty. Label and
+    any other customisation stay as they are. Does nothing when the field is not on the site.
+    """
+    name = frappe.db.get_value("Custom Field", {"dt": "Employee", "fieldname": ID_DOCUMENT_TYPE_FIELD})
+    if not name:
+        return
+
+    custom_field = frappe.get_doc("Custom Field", name)
+    changed = False
+    if not frappe.db.exists("DocType", custom_field.options):
+        custom_field.options = get_id_document_doctype()
+        changed = True
+
+    link_filters = get_id_document_link_filters(custom_field.options)
+    if link_filters and not custom_field.link_filters:
+        custom_field.link_filters = link_filters
+        changed = True
+
+    if changed:
+        custom_field.save(ignore_permissions=True)
+
+
 def add_additional_fields():
     custom_fields = get_custom_fields()
     create_custom_fields(custom_fields , update=True)
@@ -140,13 +208,7 @@ def get_custom_fields():
             "options": "Nationality",
             "insert_after": "identification_",
         },
-        {
-            "fieldname": "identification_document_type",
-            "label": _("Identification Document Type"),
-            "fieldtype": "Link",
-            "options": "Identification Document Type",
-            "insert_after": "nationality",
-        },
+        get_id_document_type_field(),
         {
             "fieldname": "identification_document_number",
             "label": _("Identification Document Number"),
