@@ -103,13 +103,13 @@ class EndofServiceBenefits(Document):
 @frappe.whitelist()
 def get_salary_structure_assignment_for_employee(employee):
     employee_assignment = frappe.db.sql(
-        f"""
+        """
         SELECT *
         FROM `tabSalary Structure Assignment`
-        WHERE docstatus=1 AND employee="{employee}"
+        WHERE docstatus=1 AND employee=%s
         ORDER BY creation DESC
         LIMIT 1
-        """, as_dict=True
+        """, employee, as_dict=True
     )
     if employee_assignment:
         return employee_assignment[0]
