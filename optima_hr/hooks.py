@@ -144,6 +144,7 @@ override_doctype_class = {
     "Salary Slip": "optima_hr.override.doctype_class.salary_slip.CustomSalarySlip",
     "Employee Checkin": "optima_hr.override.doctype_class.employee_checkin.CustomEmployeeCheckin", 
     "Payroll Entry": "optima_hr.override.doctype_class.payroll_entry.OptimaPayrollEntry",
+    "Payment Entry": "optima_hr.override.doctype_class.payment_entry.OptimaPaymentEntry",
     "Leave Policy Assignment": "optima_hr.override.doctype_class.leave_policy_assignment.OptimaHRLeavePolicyAssignment",
 }
 

@@ -295,6 +295,7 @@ class OptimaPayrollEntry(PayrollEntry):
         submitted_salary_slips: list | None = None,
         submit_journal_entry=True,
         employee_wise_accounting_enabled=False,
+        title=None,
     ) -> str:
         multi_currency = 0
         if len(currencies) > 1:
@@ -317,7 +318,7 @@ class OptimaPayrollEntry(PayrollEntry):
         journal_entry.multi_currency = multi_currency
 
         if voucher_type == "Journal Entry":
-            journal_entry.title = payroll_payable_account
+            journal_entry.title = title or payroll_payable_account
 
         journal_entry.save(ignore_permissions=True)
 

@@ -1,9 +1,22 @@
 
+import inspect
+
 from hrms.payroll.doctype.salary_slip.salary_slip import SalarySlip, set_loan_repayment, get_period_factor , get_salary_component_data
 import frappe
 from frappe import _
 from frappe.utils import flt , cint , getdate , add_days , rounded
 from optima_hr.optima_hr.utils import allow_edit_salary_slip
+
+
+def _with_half_day_holidays(method, full_day_holidays, half_day_holidays, *args):
+    """Call an HRMS day-counting method with the arguments its version expects.
+
+    HRMS v16 added `half_day_holidays` as the second argument of these methods. Older builds count a
+    half day holiday as a full one, so they get both lists together.
+    """
+    if "half_day_holidays" in inspect.signature(method).parameters:
+        return method(full_day_holidays, half_day_holidays, *args)
+    return method(full_day_holidays + half_day_holidays, *args)
 
 
 class CustomSalarySlip(SalarySlip):
@@ -119,7 +132,7 @@ class CustomSalarySlip(SalarySlip):
         self.calculate_custom_cost_to_company_ctc()
 
     # @allow_edit_salary_slip
-    def get_working_days_details(self, lwp=None, for_preview=0):
+    def get_working_days_details(self, lwp=None, for_preview=0, lwp_days_corrected=None):
         payroll_settings = frappe.get_cached_value(
             "Payroll Settings",
             None,
@@ -150,12 +163,19 @@ class CustomSalarySlip(SalarySlip):
             return
 
         holidays = self.get_holidays_for_employee(self.start_date, self.end_date)
+        # half day holidays only matter when holidays are left out of the working days (same rule as HRMS)
+        half_day_holidays = []
+        if hasattr(self, "get_half_day_holidays_for_employee") and not cint(
+            payroll_settings.include_holidays_in_total_working_days
+        ):
+            half_day_holidays = self.get_half_day_holidays_for_employee(self.start_date, self.end_date)
+        full_day_holidays = [date for date in holidays if date not in half_day_holidays]
         working_days_list = [
             add_days(getdate(self.start_date), days=day) for day in range(0, working_days)
         ]
 
         if not cint(payroll_settings.include_holidays_in_total_working_days):
-            working_days_list = [i for i in working_days_list if i not in holidays]
+            working_days_list = [i for i in working_days_list if i not in full_day_holidays]
 
             # working_days -= len(holidays)
             working_days = 30
@@ -166,13 +186,21 @@ class CustomSalarySlip(SalarySlip):
             frappe.throw(_("Please set Payroll based on in Payroll settings"))
 
         if payroll_settings.payroll_based_on == "Attendance":
-            actual_lwp, absent = self.calculate_lwp_ppl_and_absent_days_based_on_attendance(
-                holidays, daily_wages_fraction_for_half_day, consider_marked_attendance_on_holidays
+            actual_lwp, absent = _with_half_day_holidays(
+                self.calculate_lwp_ppl_and_absent_days_based_on_attendance,
+                full_day_holidays,
+                half_day_holidays,
+                daily_wages_fraction_for_half_day,
+                consider_marked_attendance_on_holidays,
             )
             self.absent_days = absent
         else:
-            actual_lwp = self.calculate_lwp_or_ppl_based_on_leave_application(
-                holidays, working_days_list, daily_wages_fraction_for_half_day
+            actual_lwp = _with_half_day_holidays(
+                self.calculate_lwp_or_ppl_based_on_leave_application,
+                full_day_holidays,
+                half_day_holidays,
+                working_days_list,
+                daily_wages_fraction_for_half_day,
             )
 
         if not lwp:
@@ -204,9 +232,32 @@ class CustomSalarySlip(SalarySlip):
                 unmarked_days = self.get_unmarked_days(payroll_settings.include_holidays_in_total_working_days)
                 self.absent_days += unmarked_days  # will be treated as absent
                 self.payment_days -= unmarked_days
+
+            # HRMS v16 counts the absent half of a half day here, no longer in the absent days above
+            if payroll_settings.payroll_based_on == "Attendance" and hasattr(self, "get_half_absent_days"):
+                half_absent_days = self.get_half_absent_days(
+                    consider_marked_attendance_on_holidays, full_day_holidays
+                )
+                self.absent_days += half_absent_days * daily_wages_fraction_for_half_day
+                self.payment_days -= half_absent_days * daily_wages_fraction_for_half_day
         else:
-            self.payment_days = 0  
+            self.payment_days = 0
+
+        if lwp_days_corrected and lwp_days_corrected > 0:
+            from hrms.payroll.doctype.salary_slip.salary_slip import verify_lwp_days_corrected
+
+            if verify_lwp_days_corrected(self.employee, self.start_date, self.end_date, lwp_days_corrected):
+                self.payment_days += lwp_days_corrected
     
+    def get_employee_attendance(self, start_date, end_date):
+        """Leave Dues turns the attendance of a settled vacation into Absent and keeps its leave type. HRMS looks that
+        leave type up among the unpaid ones and fails, so an absence is passed to it without a leave type."""
+        attendance = super().get_employee_attendance(start_date, end_date)
+        for row in attendance:
+            if row.status == "Absent":
+                row.leave_type = None
+        return attendance
+
     # @allow_edit_salary_slip
     def get_payment_days(self, include_holidays_in_total_working_days):
         if self.joining_date and self.joining_date > getdate(self.end_date):

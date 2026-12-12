@@ -1,26 +1,43 @@
 import frappe
 from erpnext import get_company_currency
-from erpnext.accounts.doctype.payment_entry.payment_entry import (
-    PaymentEntry,
-    get_bank_cash_account,
-    get_reference_details,
-)
 from erpnext.setup.utils import get_exchange_rate
-from hrms.overrides.employee_payment_entry import get_reference_details_for_employee
+from hrms.overrides.employee_payment_entry import (
+    EmployeePaymentEntry,
+    get_payment_reference_details as get_hrms_payment_reference_details,
+)
 from frappe.utils import flt
 
-class OptimaPaymentEntry(PaymentEntry) :
+OPTIMA_REFERENCE_DOCTYPES = ("Leave Dues", "End of Service Benefits")
+
+
+class OptimaPaymentEntry(EmployeePaymentEntry) :
+    """HRMS Payment Entry that can also pay Leave Dues and End of Service Benefits."""
 
     def get_valid_reference_doctypes(self):
-        if self.party_type == "Customer":
-            return ("Sales Order", "Sales Invoice", "Journal Entry", "Dunning", "Payment Entry")
-        elif self.party_type == "Supplier":
-            return ("Purchase Order", "Purchase Invoice", "Journal Entry", "Payment Entry")
-        elif self.party_type == "Shareholder":
-            return ("Journal Entry",)
-        elif self.party_type == "Employee":
-            return ("Expense Claim", "Journal Entry", "Employee Advance", "Gratuity" , "Leave Dues","End of Service Benefits" )
-        # any doctype in optima hr
+        valid = super().get_valid_reference_doctypes()
+        if self.party_type == "Employee":
+            valid = tuple(valid) + OPTIMA_REFERENCE_DOCTYPES
+        return valid
+
+    def on_submit(self):
+        super().on_submit()
+        self.update_optima_paid_amounts()
+
+    def on_cancel(self):
+        super().on_cancel()
+        self.update_optima_paid_amounts()
+
+    def update_optima_paid_amounts(self):
+        """Refresh `paid_amount` of the paid documents.
+
+        ERPNext v16 no longer reads the `advance_payment_doctypes` hook that did this on v15.
+        """
+        for reference_doctype, reference_name in {
+            (d.reference_doctype, d.reference_name)
+            for d in self.references
+            if d.reference_doctype in OPTIMA_REFERENCE_DOCTYPES
+        }:
+            frappe.get_doc(reference_doctype, reference_name).set_total_advance_paid()
         
         
     def set_missing_ref_details(
@@ -70,15 +87,14 @@ class OptimaPaymentEntry(PaymentEntry) :
 def get_payment_reference_details(
     reference_doctype, reference_name, party_account_currency, party_type=None, party=None
 ):
-    if reference_doctype in ("Expense Claim", "Employee Advance", "Gratuity"):
-        return get_reference_details_for_employee(reference_doctype, reference_name, party_account_currency)
-    elif reference_doctype in ("Leave Dues","End of Service Benefits") :
+    if reference_doctype in OPTIMA_REFERENCE_DOCTYPES :
         # for optima hr doctypes
+        frappe.has_permission(reference_doctype, "read", reference_name, throw=True)
         return get_reference_details_for_optima(reference_doctype, reference_name, party_account_currency)
-    else:
-        return get_reference_details(
-            reference_doctype, reference_name, party_account_currency, party_type, party
-        )
+
+    return get_hrms_payment_reference_details(
+        reference_doctype, reference_name, party_account_currency, party_type, party
+    )
 
 def get_reference_details_for_optima(reference_doctype, reference_name, party_account_currency) :
     total_amount = outstanding_amount = exchange_rate = None
