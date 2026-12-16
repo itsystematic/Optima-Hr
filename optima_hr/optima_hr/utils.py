@@ -32,6 +32,8 @@ def get_fields_for_leave_dues(parent,parentfield) :
 @frappe.whitelist()
 def get_total_amount_for_salary_structure_assignment(employee , include_fields) :
 
+    # forms send the list as JSON, which frappe v16 no longer accepts as a field list
+    include_fields = frappe.parse_json(include_fields)
     if not include_fields : return 0.00
 
     last_doc = frappe.db.get_all("Salary Structure Assignment" , {
@@ -188,9 +190,6 @@ def create_payment_entry(doc) :
         payment_entry.paid_amount = doc.get("final_result")
         payment_entry.received_amount = doc.get("final_result")
         
-    # payment_entry.source_exchange_rate = 1
-    # payment_entry.target_exchange_rate = 1
-
     payment_entry.append(
         "references",
         {
@@ -206,6 +205,8 @@ def create_payment_entry(doc) :
     payment_entry.setup_party_account_field()
     payment_entry.set_missing_values()
     payment_entry.set_missing_ref_details()
+    # ERPNext v16 divides by the exchange rate here (same order as get_payment_entry)
+    payment_entry.set_exchange_rate()
     payment_entry.set_amounts()
     
     return payment_entry
@@ -217,7 +218,8 @@ def create_additional_salary(**kwargs):
     additional_salary = frappe.new_doc('Additional Salary')
     additional_salary.employee = kwargs.get("employee")
     additional_salary.payroll_date = kwargs.get("posting_date", now())
-    additional_salary.amount = kwargs.get("amount", 0)
+    # an unrounded amount reaches the net pay of the slip, while the journal entries are rounded
+    additional_salary.amount = flt(kwargs.get("amount", 0), additional_salary.precision("amount"))
     additional_salary.salary_component = kwargs.get("salary_component")
     additional_salary.ref_doctype = kwargs.get("ref_doctype")
     additional_salary.ref_docname = kwargs.get("ref_docname")

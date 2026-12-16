@@ -47,10 +47,15 @@ optima_hr.end_of_service_benefits.EndOfServiceBenefits = class EndOfServiceBenef
         this.get_closing_balance();
     }
 
-    employee() {
+    async employee() {
+        if (!this.frm.doc.employee) return;
+        if (!this.frm.doc.company) {
+            // the calls below need the company, and it is fetched from the employee only after this event
+            const r = await frappe.db.get_value("Employee", this.frm.doc.employee, "company");
+            await this.frm.set_value("company", r.message.company);
+        }
         this.is_salary_structured_employee();
         this.calc_salary_allawance();
-        console.log(this.frm.doc.employee);
         this.get_optima_hr_settings();
     }
 
@@ -128,8 +133,10 @@ optima_hr.end_of_service_benefits.EndOfServiceBenefits = class EndOfServiceBenef
                     // Outstanding Leave Amount
                     this.frm.set_df_property('outstanding_leave_balance_amount', 'read_only', r.message.allow_to_edit_outstanding_leave_amount !== 1);
 
-                    // Default Travel Type
-                    this.frm.set_value("ticket_type", r.message.default_travel_ticket_type);
+                    // Default Travel Type: only for a new document, opening a saved one must not change it
+                    if (this.frm.is_new() && !this.frm.doc.ticket_type && r.message.default_travel_ticket_type) {
+                        this.frm.set_value("ticket_type", r.message.default_travel_ticket_type);
+                    }
                 }
             }
         });
@@ -161,7 +168,7 @@ optima_hr.end_of_service_benefits.EndOfServiceBenefits = class EndOfServiceBenef
     }
 
     get_travel_cost() {
-        // Remove the variable assignment and directly make the frappe.call
+        if (!this.frm.doc.ticket_type) return;
         frappe.call({
             method: "optima_hr.optima_hr.doctype.end_of_service_benefits.end_of_service_benefits.get_travel_cost",
             args: {
