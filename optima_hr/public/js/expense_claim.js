@@ -100,22 +100,33 @@ frappe.ui.form.on("Expense Claim Advance", {
 		} else {
 			return frappe.call({
 				method: "hrms.hr.doctype.expense_claim.expense_claim.get_advances",
+				// HRMS v16 takes the whole claim and returns ready advance rows
 				args: {
-					employee: frm.doc.employee,
+					expense_claim: frm.doc,
 					advance_id: child.employee_advance,
 				},
-				callback: function (r, rt) {
-                    let total_advance_amount = cur_frm.doc.advances.map(d => d.allocated_amount ? d.allocated_amount : 0).reduce((a, b) => a + b, 0);
-                    let total_outstanding_amount = frm.doc.grand_total - total_advance_amount ;
-					if (r.message) {
-                        let unclaimed_amount = flt(r.message[0].paid_amount) - flt(r.message[0].claimed_amount);
+				callback: function (r) {
+					let total_advance_amount = (frm.doc.advances || [])
+						.filter((d) => d.name !== child.name)
+						.map((d) => flt(d.allocated_amount))
+						.reduce((a, b) => a + b, 0);
+					let total_outstanding_amount = flt(frm.doc.grand_total) - total_advance_amount;
+					if (r.message && r.message.length > 0) {
+						let row = r.message[0];
+						let unclaimed_amount = flt(row.unclaimed_amount);
 
-						child.employee_advance = r.message[0].name;
-						child.posting_date = r.message[0].posting_date;
-						child.advance_account = r.message[0].advance_account;
-						child.advance_paid = r.message[0].paid_amount;
-                        child.unclaimed_amount = unclaimed_amount ;
-                        child.allocated_amount = unclaimed_amount >= total_outstanding_amount ? total_outstanding_amount : unclaimed_amount;
+						child.employee_advance = row.employee_advance;
+						child.posting_date = row.posting_date;
+						child.advance_account = row.advance_account;
+						child.advance_paid = row.advance_paid;
+						child.unclaimed_amount = unclaimed_amount;
+						child.return_amount = flt(row.return_amount);
+						child.exchange_rate = row.exchange_rate;
+						child.reference_type = row.reference_type;
+						child.reference_name = row.reference_name;
+						// Optima rule: allocate no more than what is still outstanding on the claim
+						child.allocated_amount =
+							unclaimed_amount >= total_outstanding_amount ? total_outstanding_amount : unclaimed_amount;
 						frm.trigger("calculate_grand_total");
 						refresh_field("advances");
 					}
