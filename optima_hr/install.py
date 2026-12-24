@@ -145,6 +145,34 @@ def add_additional_fields():
     create_custom_fields(custom_fields , update=True)
 
 
+# Overtime Slip rows paid through an approved Overtime Request (Optima HR Setting "Enable Overtime Request")
+OVERTIME_DETAILS_FIELDS = [
+    {
+        "fieldname": "overtime_request",
+        "fieldtype": "Link",
+        "label": _("Overtime Request"),
+        "options": "Overtime Request",
+        "insert_after": "reference_document",
+        "read_only": 1,
+        "in_list_view": 1,
+    },
+    {
+        "fieldname": "actual_hours",
+        "fieldtype": "Float",
+        "label": _("Actual Hours"),
+        "insert_after": "overtime_request",
+        "read_only": 1,
+    },
+    {
+        "fieldname": "approved_hours",
+        "fieldtype": "Float",
+        "label": _("Approved Hours"),
+        "insert_after": "actual_hours",
+        "read_only": 1,
+    },
+]
+
+
 def get_custom_fields():
     custom_fields = {
         "Shift Type" : [
@@ -162,15 +190,8 @@ def get_custom_fields():
                 "insert_after" :"section_break_40"
             },
             {
-                "fieldname":"overtime",
-                "fieldtype":"Table",
-                "label":_("Overtime"),
-                "options" :"Auto Attendance Settings",
-                "insert_after" :"early_checkout"
-            },
-            {
                 "fieldname" :"column_break_41" ,
-                "insert_after" :"overtime",
+                "insert_after" :"early_checkout",
                 "fieldtype" :"Column Break"
             },
             {
@@ -188,6 +209,7 @@ def get_custom_fields():
                 "insert_after" :"late_checkin"
             },
         ],
+        "Overtime Details": OVERTIME_DETAILS_FIELDS,
         "Employee": [
         {
             "fieldname": "is_vacationer",

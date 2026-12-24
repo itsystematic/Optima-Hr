@@ -69,15 +69,6 @@ optima_hr_setting.OptimaHRSetting = class OptimaHRSetting extends frappe.ui.form
                 ]
             }
         })
-        this.frm.set_query("default_salary_component_for_over_time", () => {
-            return {
-                filters: [
-                    ["disabled", "=", 0],
-                    ["type", "=", "Earning"],
-                    ["Salary Component Account", "company", "=", this.frm.doc.company]
-                ]
-            }
-        })
 
         
 

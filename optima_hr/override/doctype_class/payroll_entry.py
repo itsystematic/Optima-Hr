@@ -4,6 +4,12 @@ import erpnext
 from frappe import _
 from frappe.utils import flt
 from optima_hr.optima_hr.utils import get_optima_hr_settings
+from optima_hr.optima_hr.doctype.overtime_request.overtime_request import (
+    get_approved_requests,
+    get_undecided_requests,
+    is_enabled,
+    validate_all_requests_decided,
+)
 from hrms.payroll.doctype.payroll_entry.payroll_entry import PayrollEntry , get_accounting_dimensions
 
 
@@ -20,6 +26,67 @@ class OptimaPayrollEntry(PayrollEntry):
                 - Cost Center Wise Distribution of Earnings and Deductions if Enable in Setting
                 - Option to Make Draft Journal Entry for Payable Payroll
     """
+
+    # ------------------------------------------------------------------ overtime (Overtime Request approval)
+
+    @frappe.whitelist()
+    def get_overtime_slip_details(self) -> list[bool]:
+        """With "Enable Overtime Request", only employees with approved overtime need an Overtime Slip.
+
+        While requests of the period are still undecided the "Create Overtime Slips" step stays, so that
+        pressing it lists them.
+        """
+        eligible, unsubmitted = super().get_overtime_slip_details()
+        if not eligible or not is_enabled(self.company):
+            return [eligible, unsubmitted]
+        employees = [row.employee for row in self.employees]
+        if get_undecided_requests(employees, self.start_date, self.end_date):
+            return [True, unsubmitted]
+        return [bool(self.get_employees_with_approved_overtime()), unsubmitted]
+
+    @frappe.whitelist(methods=["POST"])
+    def create_overtime_slips(self) -> None:
+        if not is_enabled(self.company):
+            return super().create_overtime_slips()
+
+        self.check_permission("write")
+        from hrms.hr.doctype.overtime_slip.overtime_slip import create_overtime_slips_for_employees
+
+        validate_all_requests_decided([row.employee for row in self.employees], self.start_date, self.end_date)
+        employees = self.get_employees_with_approved_overtime()
+        if not employees:
+            frappe.msgprint(_("No approved overtime in this period"), indicator="orange")
+            return
+
+        args = frappe._dict(
+            {
+                "posting_date": self.posting_date,
+                "start_date": self.start_date,
+                "end_date": self.end_date,
+                "company": self.company,
+                "currency": self.currency,
+                "payroll_entry": self.name,
+            }
+        )
+        if len(employees) > 30 or frappe.flags.enqueue_payroll_entry:
+            self.db_set("status", "Queued")
+            frappe.enqueue(create_overtime_slips_for_employees, timeout=3000, employees=employees, args=args)
+            frappe.msgprint(
+                _("Overtime Slip creation is queued. It may take a few minutes"), alert=True, indicator="blue"
+            )
+        else:
+            create_overtime_slips_for_employees(employees, args)
+
+    def get_employees_with_approved_overtime(self) -> list[str]:
+        """HRMS's eligible employees (overtime on attendance, no slip yet) that have approved hours to pay."""
+        from hrms.hr.doctype.overtime_slip.overtime_slip import filter_employees_for_overtime_slip_creation
+
+        employees = filter_employees_for_overtime_slip_creation(
+            self.start_date, self.end_date, [row.employee for row in self.employees]
+        )
+        approved = get_approved_requests(employees, self.start_date, self.end_date).values()
+        paid = {r.employee for r in approved if min(flt(r.actual_hours), flt(r.approved_hours)) > 0}
+        return [employee for employee in employees if employee in paid]
 
     def make_accrual_jv_entry(self , submitted_salary_slips):
 

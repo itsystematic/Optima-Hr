@@ -5,3 +5,5 @@ optima_hr.patches.v16_0.import_optima_feed_hr
 
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
+optima_hr.patches.v16_0.remove_attendance_overtime
+optima_hr.patches.v16_0.add_overtime_request_fields

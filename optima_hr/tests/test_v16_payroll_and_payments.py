@@ -149,17 +149,53 @@ class TestDailyEarnedLeave(UnitTestCase):
 class TestRequests(UnitTestCase):
 	def overtime(self, **values):
 		doc = frappe.new_doc("Overtime Request")
-		doc.update({"employee": "_T-Employee", "overtime_date": "2026-07-05", "hours": 2, "rate_multiplier": 1.5, **values})
+		doc.update({"employee": "_T-Employee", "overtime_date": "2026-07-05", "requested_hours": 2, **values})
 		return doc
 
-	def test_overtime_amount_from_salary(self):
-		doc = self.overtime()
-		with patch.object(overtime_request, "get_employee_salary", return_value=4800), patch.object(
-			doc.__class__, "get_shift_hours", return_value=8
-		):
-			doc.set_amount()
-		self.assertEqual((doc.hourly_rate, doc.amount), (20, 60))
-		self.assertEqual(str(doc.payroll_date), "2026-07-05")
+	def test_overtime_paid_hours_are_the_lower_of_actual_and_approved(self):
+		self.assertEqual(overtime_request.payable_hours(3, 2), 2)
+		self.assertEqual(overtime_request.payable_hours(3, 4), 3)
+		self.assertEqual(overtime_request.payable_hours(5, 5, maximum_hours=4), 4)
+		self.assertEqual(overtime_request.payable_hours(0, 2), 0)
+		self.assertEqual(overtime_request.payable_hours(3, 0), 0)
+
+	def test_approved_hours_follow_the_request_before_the_hr_step(self):
+		doc = self.overtime(workflow_state="Pending Line Manager Approval", approved_hours=1)
+		with patch.object(doc.__class__, "get_doc_before_save", return_value=None):
+			doc.set_approved_hours()
+		self.assertEqual(doc.approved_hours, 2)
+
+	def test_hr_manager_can_change_approved_hours(self):
+		doc = self.overtime(workflow_state="Pending HR Approval", approved_hours=1.5)
+		with patch.object(doc.__class__, "get_doc_before_save", return_value=None):
+			doc.set_approved_hours()
+		self.assertEqual(doc.approved_hours, 1.5)
+
+	def test_approved_hours_kept_when_hr_approves(self):
+		# on Approve the document already carries the next state; the HR step is the state before the save
+		doc = self.overtime(workflow_state="Approved", approved_hours=1.5)
+		before = frappe._dict(workflow_state="Pending HR Approval")
+		with patch.object(doc.__class__, "get_doc_before_save", return_value=before):
+			doc.set_approved_hours()
+		self.assertEqual(doc.approved_hours, 1.5)
+
+	def test_requested_hours_must_be_positive(self):
+		doc = self.overtime(requested_hours=0)
+		with self.assertRaises(frappe.ValidationError):
+			doc.validate()
+
+	def test_warning_when_approved_day_has_no_actual_overtime(self):
+		doc = self.overtime(workflow_state="Approved", actual_hours=0)
+		with patch.object(overtime_request.frappe, "msgprint") as msgprint:
+			doc.warn_if_nothing_to_pay()
+		msgprint.assert_called_once()
+
+		doc = self.overtime(workflow_state="Approved", actual_hours=2)
+		with patch.object(overtime_request.frappe, "msgprint") as msgprint:
+			doc.warn_if_nothing_to_pay()
+			doc.update({"workflow_state": "Pending Line Manager Approval", "actual_hours": 0})
+			doc.warn_if_nothing_to_pay()
+		msgprint.assert_not_called()
 
 	def test_salary_fields_sent_by_a_form(self):
 		with patch.object(utils.frappe.db, "get_all", return_value=[(700, 300)]) as get_all:
@@ -174,11 +210,6 @@ class TestRequests(UnitTestCase):
 		):
 			utils.create_additional_salary(employee="_T-Employee", amount=38.117647059)
 		self.assertEqual(additional_salary.amount, 38.12)
-
-	def test_entered_hourly_rate_is_kept(self):
-		doc = self.overtime(hourly_rate=25)
-		doc.set_amount()
-		self.assertEqual((doc.hourly_rate, doc.amount), (25, 75))
 
 	def test_housing_unit_counts_its_occupants(self):
 		unit = frappe.new_doc("Housing Unit")
