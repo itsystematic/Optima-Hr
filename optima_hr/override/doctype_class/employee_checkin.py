@@ -37,8 +37,11 @@ class CustomEmployeeCheckin(EmployeeCheckin):
                 )
             )
         if not self.attendance:
+            self.offshift = 0
             self.shift = shift_actual_timings.shift_type.name
             self.shift_actual_start = shift_actual_timings.actual_start
             self.shift_actual_end = shift_actual_timings.actual_end
             self.shift_start = shift_actual_timings.start_datetime
             self.shift_end = shift_actual_timings.end_datetime
+            # HRMS v16 takes the attendance overtime type from the checkins
+            self.overtime_type = shift_actual_timings.overtime_type or None

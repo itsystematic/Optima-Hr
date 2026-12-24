@@ -148,6 +148,7 @@ override_doctype_class = {
     "Payroll Entry": "optima_hr.override.doctype_class.payroll_entry.OptimaPayrollEntry",
     "Payment Entry": "optima_hr.override.doctype_class.payment_entry.OptimaPaymentEntry",
     "Leave Policy Assignment": "optima_hr.override.doctype_class.leave_policy_assignment.OptimaHRLeavePolicyAssignment",
+    "Overtime Slip": "optima_hr.override.doctype_class.overtime_slip.OptimaOvertimeSlip",
 }
 
 # Document Events
@@ -156,7 +157,11 @@ override_doctype_class = {
 
 doc_events = {
 	"Attendance": {
-		"on_submit": "optima_hr.doc_events.attendance.attendance_on_submit",
+		"on_submit": [
+			"optima_hr.doc_events.attendance.attendance_on_submit",
+			"optima_hr.optima_hr.doctype.overtime_request.overtime_request.sync_from_attendance",
+		],
+		"on_cancel": "optima_hr.optima_hr.doctype.overtime_request.overtime_request.unlink_from_attendance",
 	},
     "Shift Assignment": {
         "on_submit": "optima_hr.doc_events.shift-assignment.default_shift_assignment",

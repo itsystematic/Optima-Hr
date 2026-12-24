@@ -14,17 +14,19 @@
   "employee_name",
   "column_break_employee_1",
   "department",
+  "company",
   "overtime_section",
   "overtime_date",
-  "hours",
+  "requested_hours",
+  "is_system_generated",
   "column_break_overtime_1",
-  "hourly_rate",
-  "rate_multiplier",
-  "amount",
-  "payroll_section",
-  "payroll_date",
-  "column_break_payroll_1",
-  "additional_salary",
+  "attendance",
+  "overtime_type",
+  "actual_hours",
+  "approval_section",
+  "approved_hours",
+  "column_break_approval_1",
+  "overtime_slip",
   "reason_section",
   "reason",
   "more_info_section",
@@ -73,6 +75,14 @@
    "read_only": 1
   },
   {
+   "fetch_from": "employee.company",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
    "fieldname": "overtime_section",
    "fieldtype": "Section Break",
    "label": "Overtime"
@@ -85,54 +95,77 @@
    "reqd": 1
   },
   {
-   "fieldname": "hours",
+   "description": "Hours asked for by the employee. A system generated request takes the actual overtime of the attendance.",
+   "fieldname": "requested_hours",
    "fieldtype": "Float",
    "in_list_view": 1,
-   "label": "Hours",
-   "reqd": 1
+   "label": "Requested Hours",
+   "reqd": 1,
+   "read_only_depends_on": "eval:doc.is_system_generated"
+  },
+  {
+   "default": "0",
+   "description": "Created from an attendance with overtime",
+   "fieldname": "is_system_generated",
+   "fieldtype": "Check",
+   "label": "System Generated",
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "column_break_overtime_1",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "hourly_rate",
-   "fieldtype": "Currency",
-   "label": "Basic Hourly Rate"
+   "fieldname": "attendance",
+   "fieldtype": "Link",
+   "label": "Attendance",
+   "options": "Attendance",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
   },
   {
-   "default": "1.5",
-   "fieldname": "rate_multiplier",
+   "fieldname": "overtime_type",
+   "fieldtype": "Link",
+   "label": "Overtime Type",
+   "options": "Overtime Type",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "description": "Overtime measured by HRMS on the attendance",
+   "fieldname": "actual_hours",
    "fieldtype": "Float",
-   "label": "Rate Multiplier"
+   "label": "Actual Hours",
+   "read_only": 1,
+   "no_copy": 1
   },
   {
-   "bold": 1,
-   "fieldname": "amount",
-   "fieldtype": "Currency",
-   "label": "Overtime Amount",
-   "read_only": 1
-  },
-  {
-   "fieldname": "payroll_section",
+   "fieldname": "approval_section",
    "fieldtype": "Section Break",
-   "label": "Payroll"
+   "label": "Approval"
   },
   {
-   "fieldname": "payroll_date",
-   "fieldtype": "Date",
-   "label": "Paid With Salary Of"
+   "description": "Filled from the requested hours; the HR Manager can change it before approving. The Overtime Slip pays the lower of the actual and approved hours.",
+   "fieldname": "approved_hours",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Approved Hours",
+   "read_only_depends_on": "eval:doc.workflow_state != 'Pending HR Approval'"
   },
   {
-   "fieldname": "column_break_payroll_1",
+   "fieldname": "column_break_approval_1",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "additional_salary",
+   "fieldname": "overtime_slip",
    "fieldtype": "Link",
-   "label": "Linked Additional Salary",
-   "options": "Additional Salary",
-   "read_only": 1
+   "label": "Paid In Overtime Slip",
+   "options": "Overtime Slip",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 1
   },
   {
    "fieldname": "reason_section",
@@ -175,7 +208,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-08 18:00:00.000000",
+ "modified": "2026-12-24 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Optima Hr",
  "name": "Overtime Request",
