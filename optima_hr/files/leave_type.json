@@ -222,7 +222,7 @@
         "is_optional_leave": 0,
         "is_ppl": 0,
         "leave_type_name": "أجازة الولادة - الموظف أنثي",
-        "max_continuous_days_allowed": 70,
+        "max_continuous_days_allowed": 84,
         "max_encashable_leaves": 0,
         "max_leaves_allowed": 84.0,
         "maximum_carry_forwarded_leaves": 0.0,
