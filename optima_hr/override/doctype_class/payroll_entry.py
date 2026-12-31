@@ -119,6 +119,7 @@ class OptimaPayrollEntry(PayrollEntry):
         if salary_components:
             component_dict = {}
             self.employee_cost_centers = {}
+            employee_advances = self.get_employee_advances(component_type, salary_components)
             
             for item in salary_components:
                 
@@ -129,7 +130,7 @@ class OptimaPayrollEntry(PayrollEntry):
                     item.employee, item.salary_structure
                 )
                 
-                employee_advance = self.get_advance_deduction(component_type, item)
+                employee_advance = employee_advances.get(item.additional_salary)
                 
                 for cost_center, percentage in employee_cost_centers.items():
                     amount_against_cost_center = flt(item.amount , 2) * percentage / 100
@@ -150,6 +151,21 @@ class OptimaPayrollEntry(PayrollEntry):
             account_details = self.get_optima_account(component_dict=component_dict)
 
             return account_details
+
+    def get_employee_advances(self, component_type, salary_components):
+        """Employee Advances being recovered, keyed by Additional Salary.
+
+        The values differ by HRMS version, and go back to that version's add_advance_deduction_entry.
+        """
+        # HRMS 15.64.11 replaced get_advance_deduction with get_advance_deductions
+        if hasattr(self, "get_advance_deductions"):
+            return self.get_advance_deductions(component_type, salary_components)
+
+        return {
+            item.additional_salary: employee_advance
+            for item in salary_components
+            if (employee_advance := self.get_advance_deduction(component_type, item))
+        }
 
     def get_optima_account(self, component_dict=None):
         account_dict = {}
