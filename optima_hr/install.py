@@ -6,6 +6,7 @@ from click import secho
 from frappe import get_app_path
 from frappe.core.doctype.data_import.data_import import import_doc
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from optima_hr.patches.v15_0.copy_salary_component_fields import execute as copy_salary_component_fields
 
 
 
@@ -18,6 +19,8 @@ def after_app_install(app_name) :
     delete_conflicting_date_fields()
     add_standard_data()
     add_additional_fields()
+    # A fresh install marks every patch as applied without running it
+    copy_salary_component_fields()
 
 
 def delete_genders():
