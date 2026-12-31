@@ -12,7 +12,7 @@ frappe.ui.form.on('Gratuity Calculator', {
 		if(frm.doc.docstatus == 1){
 			frm.add_custom_button('Pay',()=>{
 				frappe.model.open_mapped_doc({
-					method: "hr_ksa.hr_ksa.doctype.gratuity_calculator.gratuity_calculator.make_payment_entry",
+					method: "optima_hr.optima_hr.doctype.gratuity_calculator.gratuity_calculator.make_payment_entry",
 					frm: frm
 				})
 			}
@@ -20,7 +20,7 @@ frappe.ui.form.on('Gratuity Calculator', {
 	},
 	employee : function(frm) {
 		frm.call({
-			method : 'hr_ksa.hr_ksa.doctype.gratuity_calculator.gratuity_calculator.get_employee_details' ,
+			method : 'optima_hr.optima_hr.doctype.gratuity_calculator.gratuity_calculator.get_employee_details' ,
 			args : {
 				employee : frm.doc.employee
 			},
